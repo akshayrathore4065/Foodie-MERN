@@ -67,23 +67,84 @@ function buildFoodieEmail({ badge, title, greeting, bodyHtml, ctaText, ctaUrl, f
 </html>`;
 }
 
-async function sendMail({ to, subject, html }) {
+// Log SMTP failure details WITHOUT secrets: stage, error code, SMTP response.
+function logMailFailure(stage, err) {
+  console.error(`Nodemailer ${stage} error:`, {
+    message: err.message,
+    code: err.code,
+    responseCode: err.responseCode,
+    command: err.command,
+  });
+}
+
+async function sendViaGmail({ to, subject, html }) {
   const transporter = createTransporter();
   if (!transporter) {
     return { sent: false, reason: 'EMAIL_USER or EMAIL_PASS is not configured' };
   }
   try {
-    await transporter.sendMail({
+    // Stage 1: verify SMTP connectivity (connect + EHLO/AUTH handshake)
+    await transporter.verify().catch((err) => {
+      logMailFailure('verify (SMTP connect/auth)', err);
+      throw err;
+    });
+    // Stage 2: send
+    const info = await transporter.sendMail({
       from: `"Foodie" <${process.env.EMAIL_USER}>`,
       to,
       subject,
       html,
     });
-    return { sent: true };
+    return { sent: true, provider: 'gmail', messageId: info.messageId };
   } catch (err) {
-    console.error('Nodemailer send error:', err.message);
-    return { sent: false, reason: err.message };
+    logMailFailure('send', err);
+    return { sent: false, provider: 'gmail', reason: err.message };
   }
+}
+
+async function sendViaResend({ to, subject, html }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM || process.env.EMAIL_USER;
+  if (!apiKey || !from) {
+    return { sent: false, reason: 'RESEND_API_KEY or EMAIL_FROM is not configured' };
+  }
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `Foodie <${from}>`,
+        to,
+        subject,
+        html,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(`Resend API ${res.status}: ${data.message || res.statusText}`);
+      err.code = `RESEND_${res.status}`;
+      throw err;
+    }
+    return { sent: true, provider: 'resend', id: data.id };
+  } catch (err) {
+    console.error('Resend send error:', { message: err.message, code: err.code });
+    return { sent: false, provider: 'resend', reason: err.message };
+  }
+}
+
+async function sendMail({ to, subject, html }) {
+  // Resend (HTTPS API) is the primary provider when configured — it works on
+  // hosts like Render where outbound SMTP ports are unreliable.
+  if (process.env.RESEND_API_KEY) {
+    const result = await sendViaResend({ to, subject, html });
+    if (result.sent) return result;
+    console.error('Resend failed, falling back to Gmail SMTP:', result.reason);
+    // Fall through to Gmail as optional fallback
+  }
+  return sendViaGmail({ to, subject, html });
 }
 
 async function sendWelcomeEmail({ to, name }) {

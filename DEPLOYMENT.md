@@ -21,6 +21,15 @@ This guide explains how to deploy the **Foodie** MERN stack application cleanly 
   - `GOOGLE_CLIENT_ID=<your-google-oauth-client-id>`
   - `EMAIL_USER=<your-gmail-address>`
   - `EMAIL_PASS=<your-16-char-gmail-app-password>`
+  - `RESEND_API_KEY=<your-resend-api-key>` *(recommended for production — see note below)*
+  - `EMAIL_FROM=<verified-sender@your-domain.com>` *(optional; falls back to `EMAIL_USER`)*
+
+> **Email on Render:** Gmail SMTP (ports 465/587) is frequently blocked or times out on
+> Render's free tier. The app prefers **Resend** (HTTPS API on port 443) when
+> `RESEND_API_KEY` is set, and falls back to Gmail SMTP otherwise. Create a free key at
+> https://resend.com. Without a verified sending domain, Resend only delivers to the
+> email address that owns the Resend account — verify a domain (e.g. your frontend
+> domain) in the Resend dashboard to send to all users.
 
 ## 3. Frontend Deployment (Vercel / Netlify)
 - **Root directory:** `foodie/client`
