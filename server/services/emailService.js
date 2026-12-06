@@ -104,9 +104,12 @@ async function sendViaGmail({ to, subject, html }) {
 
 async function sendViaResend({ to, subject, html }) {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM || process.env.EMAIL_USER;
-  if (!apiKey || !from) {
-    return { sent: false, reason: 'RESEND_API_KEY or EMAIL_FROM is not configured' };
+  // EMAIL_USER is a Gmail address — Resend rejects unverified gmail.com senders
+  // with 403. Default to Resend's test sender; set EMAIL_FROM to a verified
+  // domain address for real delivery to all recipients.
+  const from = process.env.EMAIL_FROM || 'onboarding@resend.dev';
+  if (!apiKey) {
+    return { sent: false, reason: 'RESEND_API_KEY is not configured' };
   }
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -126,11 +129,14 @@ async function sendViaResend({ to, subject, html }) {
     if (!res.ok) {
       const err = new Error(`Resend API ${res.status}: ${data.message || res.statusText}`);
       err.code = `RESEND_${res.status}`;
+      if (res.status === 403) {
+        err.hint = 'Sender domain not verified in Resend. Set EMAIL_FROM to a verified domain address, or leave it unset to use onboarding@resend.dev (test mode: delivers only to your Resend account email).';
+      }
       throw err;
     }
     return { sent: true, provider: 'resend', id: data.id };
   } catch (err) {
-    console.error('Resend send error:', { message: err.message, code: err.code });
+    console.error('Resend send error:', { message: err.message, code: err.code, hint: err.hint });
     return { sent: false, provider: 'resend', reason: err.message };
   }
 }
