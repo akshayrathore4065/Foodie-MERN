@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment / secrets — NEVER commit these
+.env
+.env.local
+.env.*.local
+*.pem
+
+# Uploads (user content)
+server/uploads/
+
+# Build output
+client/dist/
+
+# Logs / OS
+*.log
+.DS_Store
+Thumbs.db
