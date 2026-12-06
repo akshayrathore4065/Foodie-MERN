@@ -75,12 +75,14 @@ async function register(req, res) {
     });
 
     setAuthCookie(res, user, true);
-    const emailStatus = await sendWelcomeEmail({ to: user.email, name: user.name });
+    // Send welcome email in the background — never block the HTTP response on SMTP.
+    sendWelcomeEmail({ to: user.email, name: user.name })
+      .catch((e) => console.error('Welcome email error:', e.message));
 
     res.status(201).json({
       user: safeUser(user),
       isNewUser: true,
-      emailStatus,
+      emailStatus: { sent: false },
     });
   } catch (err) {
     console.error('Register error:', err.message);
@@ -117,12 +119,13 @@ async function login(req, res) {
     await user.save();
 
     setAuthCookie(res, user, rememberMe);
-    const emailStatus = await sendAuthEmail({ to: user.email, name: user.name, isNewUser: false });
+    sendAuthEmail({ to: user.email, name: user.name, isNewUser: false })
+      .catch((e) => console.error('Login email error:', e.message));
 
     res.json({
       user: safeUser(user),
       isNewUser: false,
-      emailStatus,
+      emailStatus: { sent: false },
     });
   } catch (err) {
     console.error('Login error:', err.message);
@@ -158,12 +161,13 @@ async function googleLogin(req, res) {
     }
 
     setAuthCookie(res, user, true);
-    const emailStatus = await sendAuthEmail({ to: user.email, name: user.name, isNewUser });
+    sendAuthEmail({ to: user.email, name: user.name, isNewUser })
+      .catch((e) => console.error('Google auth email error:', e.message));
 
     res.json({
       user: safeUser(user),
       isNewUser,
-      emailStatus,
+      emailStatus: { sent: false },
     });
   } catch (err) {
     console.error('Google auth error:', err.message);
@@ -189,7 +193,8 @@ async function forgotPassword(req, res) {
       await user.save();
 
       const resetUrl = `${CLIENT_URL()}/reset-password/${rawToken}`;
-      await sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl });
+      sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl })
+        .catch((e) => console.error('Password reset email error:', e.message));
     }
 
     // Never reveal whether the email address is registered

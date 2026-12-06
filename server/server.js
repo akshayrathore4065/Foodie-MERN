@@ -20,7 +20,13 @@ const allowedOrigins = [...new Set([...defaultOrigins, ...envOrigins])];
 
 app.use(cors({
   origin(origin, cb) {
-    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+    if (!origin) return cb(null, true);
+    // Allow this project's Vercel preview deployments too
+    // (e.g. foodie-mern-git-main-<user>.vercel.app)
+    if (/^https:\/\/foodie-mern(-[a-z0-9-]+)?\.vercel\.app$/.test(origin)) {
+      return cb(null, true);
+    }
+    if (allowedOrigins.includes(origin)) return cb(null, true);
     cb(new Error('Not allowed by CORS'));
   },
   credentials: true,
