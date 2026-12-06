@@ -11,10 +11,12 @@ const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 const app = express();
 app.set('trust proxy', 1);
 
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+const defaultOrigins = ['http://localhost:5173', 'http://localhost:5174', 'https://foodie-mern.vercel.app'];
+const envOrigins = (process.env.CLIENT_URL || '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
+const allowedOrigins = [...new Set([...defaultOrigins, ...envOrigins])];
 
 app.use(cors({
   origin(origin, cb) {
